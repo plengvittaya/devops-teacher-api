@@ -23,6 +23,8 @@ redisClient.on('error', () => {});
 // In-memory fallback กรณีรันบน Render โดยยังไม่ได้ต่อ Redis ภายนอก
 const memoryStore: Record<string, { name: string; visits: number; lastSeen: string }> = {};
 
+const STUDENT_ID_REGEX = /^(67|68)\d{6}$/;
+
 export async function connectRedis(): Promise<void> {
   if (!redisClient.isOpen) {
     try {
@@ -40,10 +42,25 @@ app.get('/dashboard', (_req: Request, res: Response) => {
   res.status(200).type('html').send(renderDashboardHtml());
 });
 
-// Endpoint หลักรับเช็กอินจากหน้าเว็บ GitHub Pages ของนิสิต
+// Endpoint หลักรับเช็กอินจากหน้าเว็บ GitHub Pages ของนิสิต (ตรวจรหัสนิสิต 67/68 และชื่อไม่ว่าง)
 app.get('/', async (req: Request, res: Response) => {
-  const studentId = String(req.query.studentId || 'guest').trim();
-  const studentName = String(req.query.name || 'Anonymous').trim();
+  const studentId = String(req.query.studentId || '').trim();
+  const studentName = String(req.query.name || '').trim();
+
+  if (!STUDENT_ID_REGEX.test(studentId)) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'รหัสนิสิตไม่ถูกต้อง: ต้องขึ้นต้นด้วย 67 หรือ 68 และเป็นตัวเลข 8 หลัก (เช่น 67021234 หรือ 68021234)'
+    });
+  }
+
+  if (!studentName || studentName === 'Anonymous' || studentName === 'ใส่ชื่อ-นามสกุล ของตนเอง') {
+    return res.status(400).json({
+      status: 'error',
+      message: 'กรุณาระบุชื่อ-นามสกุลจริงของนิสิต (ห้ามเป็นค่าว่าง)'
+    });
+  }
+
   const now = new Date().toISOString();
 
   try {
